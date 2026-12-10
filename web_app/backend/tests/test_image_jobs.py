@@ -110,6 +110,19 @@ class ImageJobsTests(unittest.TestCase):
         finally:
             image_client._REQUEST_CONTEXT.reset(token)
 
+    def test_extended_upstream_deadline_accepts_response_after_default_limit(self):
+        response = Mock(status_code=200)
+        response.raw._connection = None
+        response.raw._fp = None
+        response.raw.read1.side_effect = [b'completed', b'']
+        with patch.object(image_client.requests, 'post', return_value=response) as post, patch.object(
+            image_client.time, 'monotonic', side_effect=[0, 601, 602, 603, 604, 605],
+        ):
+            result = image_client._post('https://api.apiyi.com/test', timeout=900, total_timeout=900)
+        self.assertEqual(result._content, b'completed')
+        self.assertEqual(post.call_args.kwargs, {'timeout': 900, 'stream': True})
+        response.close.assert_called_once()
+
     def test_queued_job_waits_for_shared_provider_slot(self):
         image_client._IMAGE_SLOTS.acquire()
         image_client._IMAGE_SLOTS.acquire()

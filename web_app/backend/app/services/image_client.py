@@ -38,11 +38,13 @@ def _log(message, level="INFO"):
     sys.stdout.flush()
 
 
-def _post(url, **kwargs):
+def _post(url, *, total_timeout=None, **kwargs):
     model, key = _REQUEST_CONTEXT.get()
     started = time.monotonic()
     host = urlparse(url).hostname or "unknown"
     task = _IMAGE_JOB_ID.get() or "synchronous"
+    receive_limit = _UPSTREAM_TOTAL_SECONDS if total_timeout is None else total_timeout
+    timeout_message = f"接收上游响应超过 {receive_limit:g} 秒，任务已停止；请先检查历史记录再重试。"
     _log(f"Web upstream started: task={task}, model={model}, host={host}")
     try:
         kwargs["stream"] = True
@@ -61,9 +63,9 @@ def _post(url, **kwargs):
             configured_timeout = kwargs.get("timeout", 360)
             read_timeout = configured_timeout[1] if isinstance(configured_timeout, tuple) else configured_timeout
             while True:
-                remaining = _UPSTREAM_TOTAL_SECONDS - (time.monotonic() - started)
+                remaining = receive_limit - (time.monotonic() - started)
                 if remaining <= 0:
-                    raise TimeoutError("接收上游响应超过 10 分钟，任务已停止；请先检查历史记录再重试。")
+                    raise TimeoutError(timeout_message)
                 if sock is not None:
                     try:
                         sock.settimeout(min(float(read_timeout or 360), remaining))
@@ -71,8 +73,8 @@ def _post(url, **kwargs):
                         # A response may already be buffered after the peer closed its socket.
                         sock = None
                 chunk = raw.read1(64 * 1024, decode_content=True)
-                if time.monotonic() - started > _UPSTREAM_TOTAL_SECONDS:
-                    raise TimeoutError("接收上游响应超过 10 分钟，任务已停止；请先检查历史记录再重试。")
+                if time.monotonic() - started > receive_limit:
+                    raise TimeoutError(timeout_message)
                 if not chunk:
                     break
                 if chunk:
@@ -455,15 +457,23 @@ def _generate_image(
 ) -> str:
     model_config = model_config or {}
     source_paths = _normalize_paths(source_img_path)
-    if model_config.get("protocol") == "apiyi_banana21":
+    protocol = model_config.get("protocol")
+    if protocol in {"apiyi_banana21", "gemini_banana3"}:
+        banana3 = protocol == "gemini_banana3"
+        banana_model = model_config if banana3 else apiyi_banana21.MODEL
+
         def post(url, headers, payload, timeout):
-            response = _post(url, headers=headers, json=payload, timeout=timeout)
+            response = _post(url, headers=headers, json=payload, timeout=timeout,
+                             total_timeout=timeout if banana3 else None)
             try:
                 result = response.json()
             except ValueError:
                 result = {"error": {"message": response.text[:500]}}
             return response, result
-        output = apiyi_banana21.generate(prompt, key, ratio, source_paths, save_directory, file_prefix, image_size, post)
+        output = apiyi_banana21.generate(
+            prompt, key, ratio, source_paths, save_directory, file_prefix, image_size, post,
+            model=banana_model, allow_apiyi_env=not banana3,
+        )
         if compress_enabled:
             utils.compress_image_smart(output, compress_target, output)
         return output

@@ -1,4 +1,4 @@
-"""APIyi Nano Banana 2.1 protocol shared by desktop and web."""
+"""Native Nano Banana protocol shared by desktop and web."""
 import base64
 import io
 import math
@@ -24,6 +24,25 @@ MODEL = {
     "supports_mask": False,
     "max_input_images": 17,
     "request_timeout": 360,
+    "max_retries": 1,
+}
+
+BANANA3_LABEL = "API易 Nano Banana 3"
+BANANA3_MODEL = {
+    "api_type": "gemini_native_image",
+    "protocol": "gemini_banana3",
+    "url": "https://api.apiyi.com/v1beta/models/gemini-nano-banana-3:generateContent",
+    "model": "gemini-nano-banana-3",
+    "key_provider": "apiyi",
+    "auth_mode": "bearer",
+    "allowed_ratios": list(MODEL["allowed_ratios"]),
+    "allowed_resolutions": ["1K", "2K", "4K", "8K"],
+    "default_resolution": "1K",
+    "supports_text_only_generation": True,
+    "supports_mask": False,
+    "max_input_images": 14,
+    "request_timeout": 360,
+    "request_timeout_8k": 900,
     "max_retries": 1,
 }
 
@@ -72,20 +91,34 @@ def parse_image(result):
                   "safety": reason in {"IMAGE_SAFETY", "SAFETY"}}
 
 
-def generate(prompt, key, ratio, paths, directory, prefix, size, post, observe=None):
-    key = os.getenv("APIYI_API_KEY") or key
+def generate(prompt, key, ratio, paths, directory, prefix, size, post, observe=None, *,
+             model=MODEL, allow_apiyi_env=True):
+    provider = model["key_provider"]
+    if provider == "apiyi" and allow_apiyi_env:
+        key = os.getenv("APIYI_API_KEY") or key
     if not key:
-        raise ValueError("请先填写 API易 Key")
-    size = str(size or "1K").upper()
-    if size not in MODEL["allowed_resolutions"] or ratio not in MODEL["allowed_ratios"]:
-        raise ValueError("API易 Banana 2.1 仅支持 1K/2K/4K 和界面列出的 14 种比例")
-    if len(paths) > MODEL["max_input_images"]:
-        raise ValueError("API易 Banana 2.1 最多支持 17 张参考图")
+        name = "API易" if provider == "apiyi" else provider
+        raise ValueError(f"请先在平台 Key 设置中填写 {name} 的 API Key")
+    headers = {"Content-Type": "application/json"}
+    if model["auth_mode"] == "bearer":
+        headers["Authorization"] = f"Bearer {key}"
+    else:
+        headers["x-goog-api-key"] = key
+    size = str(size or model["default_resolution"]).upper()
+    sizes = model["allowed_resolutions"]
+    if size not in sizes or ratio not in model["allowed_ratios"]:
+        raise ValueError(f"{model['model']} 仅支持 {'/'.join(sizes)} 和界面列出的比例")
+    max_inputs = model.get("max_input_images")
+    if max_inputs and len(paths) > max_inputs:
+        raise ValueError(f"{model['model']} 最多支持 {max_inputs} 张参考图")
+    timeout = model["request_timeout"]
+    if size == "8K":
+        timeout = model.get("request_timeout_8k", timeout)
     payload = {"contents": [{"role": "user", "parts": [{"text": prompt}] + encode_references(paths)}],
                "generationConfig": {"responseModalities": ["IMAGE"], "imageConfig": {"imageSize": size, "aspectRatio": ratio}}}
     for attempt in range(3):
         # No automatic retry for timeouts/disconnects: the synchronous request may have been billed.
-        response, result = post(MODEL["url"], {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}, payload, 360)
+        response, result = post(model["url"], headers, payload, timeout)
         if observe:
             observe(response, result)
         if not 200 <= response.status_code < 300:

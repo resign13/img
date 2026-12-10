@@ -4,6 +4,7 @@ import re
 
 import config as desktop_config
 from core.apiyi_banana21 import LABEL as APIYI_BANANA21_LABEL, MODEL as APIYI_BANANA21_MODEL
+from core.apiyi_banana21 import BANANA3_LABEL, BANANA3_MODEL
 from urllib.parse import urlparse
 
 LOCAL_GEMINI_FLASH_LABEL = "\u672c\u5730gemini-3.1-flash-image"
@@ -44,6 +45,13 @@ IMAGE_MODELS = {
 # Keep web releases independent of the desktop sources installed on the server.
 IMAGE_MODELS.update({
     APIYI_BANANA21_LABEL: dict(APIYI_BANANA21_MODEL),
+    BANANA3_LABEL: dict(BANANA3_MODEL),
+    "meinianda Nano Banana 3": {
+        **BANANA3_MODEL,
+        "url": "https://meinianda.top/v1beta/models/gemini-nano-banana-3:generateContent",
+        "key_provider": "meinianda",
+        "auth_mode": "x-goog-api-key",
+    },
     "API易 gpt-image-2.6-all": {
         "api_type": "gpt_image",
         "url": "https://api.apiyi.com/v1/images/edits",
