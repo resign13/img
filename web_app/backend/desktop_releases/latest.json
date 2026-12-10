@@ -1,7 +1,7 @@
 {
-  "version": "1.0.32",
-  "download_url": "https://github.com/resign13/img/releases/download/desktop-v1.0.32/AI_Batchpic_1.0.32.zip",
-  "sha256": "a49c5ec6fc05cce0da5a7cd6640700203831d006a41f17c1ce400d8d0ebdfb99",
-  "notes": "AI BatchPic 1.0.32\r\n\r\n场景生图的「生成 Prompt」、风格推荐及其他看图分析功能改用 API易 gpt-6-luna，复用本机已保存的 API易 Key。\r\n支持读取商品参考图并生成可直接用于批量生图的提示词。",
+  "version": "1.0.33",
+  "download_url": "https://github.com/resign13/img/releases/download/desktop-v1.0.33/AI_Batchpic_1.0.33.zip",
+  "sha256": "23bae11b76cc588eef40902ff04aa9d6b0e0ec8a74d73155973f1e8c0c33e8a3",
+  "notes": "AI BatchPic 桌面端 1.0.33\n\n新增 API易和美年达的 Nano Banana 3（gemini-nano-banana-3）。在「多参考图生图」中支持文生图和参考图编辑，可选 1K、2K、4K、8K 及 14 种画幅比例。\n两个渠道各自复用「平台 Key」中的对应 Key。使用 API易渠道时，请在 API易控制台为该令牌启用 NanoBanana3 分组并选择「按量优先」。",
   "mandatory": false
 }
